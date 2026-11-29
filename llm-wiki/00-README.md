@@ -42,6 +42,12 @@ Es dient Entwicklern und KI-Agenten als strukturierte Wissensbasis zur Dokumenta
 | **[22-linux-deployment-guide.md](22-linux-deployment-guide.md)** | `architecture` | Linux Server Deployment Leitfaden (Ubuntu 22.04 LTS, uv/Python 3.12, Systemd, Nginx mit WebSocket, SSL). |
 | **[23-module-farm5-exotics-textiles.md](23-module-farm5-exotics-textiles.md)** | `module` | Spezialfarm 5: Exoten-Ackerbau, Angorastall, Wollspinnerei, Strickerei, Logistik & Batch-Versorgung. |
 | **[24-module-crafting-village.md](24-module-crafting-village.md)** | `module` | Modul Handwerkerdorf & Steinbruch (Mine, Arbeiter, Ausrüstung, Steinmetz, Quests). |
+| **[help/25-help-general-and-mechanics.md](help/25-help-general-and-mechanics.md)** | `reference` | Offizielle Spielhilfe: Einsteigerhilfe, Coins & Premium, Farmen & Regale, 110 Level, Tiere, Bauernclub, Bauernmarkt, Güterhof, Rezepte & Berufe. |
+| **[help/26-help-buildings.md](help/26-help-buildings.md)** | `reference` | Offizielle Spielhilfe: Farmgebäude, Imbissbude, Eisdiele & Schreinerei (alle Ausbaustufen, Kosten & Boni). |
+| **[help/27-help-products.md](help/27-help-products.md)** | `reference` | Offizielle Spielhilfe: Vollständiger Produktkatalog über alle 14 Kategorien inkl. `PID`/`FID`, Dauer, Ertrag, Punkte, Kosten & Level. |
+| **[help/28-help-main-quests.md](help/28-help-main-quests.md)** | `reference` | Offizielle Spielhilfe: Hauptquestreihen 1–6 (alle 709 Quests inkl. `PID`, Bedarf & Belohnungen). |
+| **[help/29-help-side-quests.md](help/29-help-side-quests.md)** | `reference` | Offizielle Spielhilfe: Alle 12 Neben- & Spezial-Questreihen (Forsthütte, Picknickarea, Tierarzt, Tieraufzucht, Schmetterling, Kuhrennen, Angeln, Weingut, Pfadfinder, Handwerkerdorf). |
+| **[help/30-help-presents.md](help/30-help-presents.md)** | `reference` | Offizielle Spielhilfe: Vollständiger Setzkasten-/Geschenke-Katalog inkl. `Gift-ID` und Kosten. |
 
 ---
 
@@ -53,7 +59,7 @@ Jede Datei folgt dem Standard aus YAML-Frontmatter und Markdown:
 title: Titel des Dokuments
 author: Autor / System
 date: YYYY-MM-DD
-type: [architecture, module, code, meta, plan]
+type: [architecture, module, code, meta, plan, reference]
 description: Zusammenfassung des Inhalts.
 tags: [tag1, tag2]
 ---
