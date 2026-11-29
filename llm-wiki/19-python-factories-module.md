@@ -56,7 +56,7 @@ graph TD
 | Building ID | Name | Typische Erzeugnisse | Rohstoffe / Zutaten |
 | :--- | :--- | :--- | :--- |
 | **8** | **Käserei** | Käse (PID 27), Ziegenkäse (PID 111) | Kuhmilch (PID 10), Ziegenmilch (PID 110) |
-| **13** | **Ölpresse** | Maisöl (116), Rapsöl (117), Sonnenblumenöl (118), Kürbiskernöl (119), Olivenöl (120), Walnussöl (121) | Mais (2), Raps (7), Sonnenblumen (4), Kürbis (38), Oliven (42), Walnüsse (43) |
+| **13** | **Ölpresse** | Maisöl (116), Sonnenblumenöl (117), Rapsöl (118), Kürbisöl (119), Olivenöl (120), Walnussöl (121) | Mais (2), Sonnenblumen (7), Raps (4), Kürbisse (38), Oliven (43), Walnüsse (42) |
 | **9** | **Wollspinnerei** | Wollknäuel (PID 28), Angorawollknäuel (PID 152) | Schafwolle (PID 11), Angorawolle (PID 151) |
 | **16** | **Strickerei** | Strickpullover (155), Wollschal (156), Stricksocken (157) | Angorawollknäuel (PID 152), Wollknäuel (PID 28) |
 | **25** | **Marmeladenküche** | Gelierzucker (1201), Erdbeer-Marmelade (1202), Johannisbeer-Marmelade (1203), etc. | Zuckerrüben (1200), Beeren/Früchte + Gelierzucker |
@@ -71,8 +71,10 @@ graph TD
 1. **Priorität 1 (Quests):**
    - Der Solver prüft alle aktiven Quests über `queststatus.main` (Kampagnen 1–6) und `quest_requirements`.
    - Weist ein vom Betrieb herstellbares Endprodukt eine offene Fehlmenge auf ($\text{Bedarf} > \text{Gesamtbestand}$), wird dieses Rezept mit höchster Dringlichkeit ausgewählt.
-2. **Priorität 2 (Geringster Lagerbestand):**
-   - Liegt kein offener Quest-Bedarf vor, sortiert der Solver alle herstellbaren Rezepte (für die alle Zutaten vorhanden sind) aufsteigend nach aktuellem Lagerbestand des Zielprodukts:
+2. **Priorität 2 (Ölpresse-Fallback `oilpress_fallback_pid`):**
+   - Für die Ölpresse (`building_id == 13`) wird nach Erfüllung aller aktiven Öl-Quests automatisch das in `FactoryConfig.oilpress_fallback_pid` konfigurierte Produkt (Standard: **`118` = Rapsöl**) gewählt, sofern genügend Rohstoffe im Lager vorhanden sind.
+3. **Priorität 3 (Geringster Lagerbestand):**
+   - Liegt kein offener Quest-Bedarf (und kein herstellbarer Ölpresse-Fallback) vor, sortiert der Solver alle herstellbaren Rezepte (für die alle Zutaten vorhanden sind) aufsteigend nach aktuellem Lagerbestand des Zielprodukts:
      $$\text{Rezept}^* = \arg\min_{r \in \text{Craftable}} \text{Stock}(r.\text{output\_pid})$$
    - Bei gleichem Bestand entscheidet die kürzere Produktionsdauer.
 

@@ -354,3 +354,141 @@ async def test_factories_api_endpoints():
     )
     assert res_put.status_code == 200
     assert res_put.json()["auto_harvest"] is False
+
+
+
+def test_oilpress_quest_priority_over_rapsoel_fallback(mock_client, mock_stock_service):
+    """Ölpresse prioritizes active quest oil (Maisöl 116) over configured Rapsöl (118) fallback."""
+    from app.config import FactoryConfig
+
+    mock_stock_service.products[4] = Product(pid=4, name="Raps", category="v", amount=5000)
+    mock_stock_service.products[118] = Product(pid=118, name="Rapsöl", category="v", amount=500)
+    mock_stock_service.farm_stocks[1][4] = 5000
+    mock_stock_service.farm_stocks[1][118] = 500
+
+    factory = Factory(
+        client=mock_client,
+        farm_id=2,
+        position=5,
+        building_id=13,
+        name="Ölpresse",
+        config=FactoryConfig(oilpress_fallback_pid=118),
+    )
+
+    mock_data = {
+        "datablock": [
+            1,
+            {
+                "farm": "2",
+                "position": 5,
+                "buildingid": "13",
+                "level": "1",
+                "products": {
+                    "1": [0, [[2, 1980]], [116, 35], 890, 50400, 31, 13],   # Maisöl (Stock: 200)
+                    "3": [0, [[4, 1500]], [118, 35], 1200, 64800, 33, 13],  # Rapsöl (Stock: 500)
+                    "6": [0, [[43, 100]], [121, 35], 3400, 151200, 36, 13], # Walnussöl (Stock: 10)
+                },
+                "slots": {"1": []},
+            },
+        ]
+    }
+    pytest.importorskip("asyncio").run(factory.update(body=mock_data))
+
+    # Active quest needs Maisöl (116): 500 > 200 stock -> must pick Maisöl
+    chosen = factory.select_recipe(
+        stock_service=mock_stock_service,
+        quest_requirements={116: 500},
+    )
+    assert chosen is not None
+    assert chosen.output_pid == 116
+    assert chosen.item_id == "1"
+
+
+def test_oilpress_rapsoel_fallback_when_quests_fulfilled(mock_client, mock_stock_service):
+    """Once all oil quests are fulfilled, Ölpresse selects configured Rapsöl (118) fallback over lower stock."""
+    from app.config import FactoryConfig
+
+    mock_stock_service.products[4] = Product(pid=4, name="Raps", category="v", amount=5000)
+    mock_stock_service.products[118] = Product(pid=118, name="Rapsöl", category="v", amount=12000)
+    mock_stock_service.farm_stocks[1][4] = 5000
+    mock_stock_service.farm_stocks[1][118] = 12000
+
+    factory = Factory(
+        client=mock_client,
+        farm_id=2,
+        position=5,
+        building_id=13,
+        name="Ölpresse",
+        config=FactoryConfig(oilpress_fallback_pid=118),
+    )
+
+    mock_data = {
+        "datablock": [
+            1,
+            {
+                "farm": "2",
+                "position": 5,
+                "buildingid": "13",
+                "level": "1",
+                "products": {
+                    "1": [0, [[2, 1980]], [116, 35], 890, 50400, 31, 13],   # Maisöl (Stock: 200)
+                    "3": [0, [[4, 1500]], [118, 35], 1200, 64800, 33, 13],  # Rapsöl (Stock: 12000)
+                    "6": [0, [[43, 100]], [121, 35], 3400, 151200, 36, 13], # Walnussöl (Stock: 10)
+                },
+                "slots": {"1": []},
+            },
+        ]
+    }
+    pytest.importorskip("asyncio").run(factory.update(body=mock_data))
+
+    # Quest requirement for Maisöl is already fulfilled (100 <= 200) -> must pick Rapsöl (118)
+    chosen = factory.select_recipe(
+        stock_service=mock_stock_service,
+        quest_requirements={116: 100},
+    )
+    assert chosen is not None
+    assert chosen.output_pid == 118
+    assert chosen.item_id == "3"
+
+
+def test_oilpress_fallback_to_lowest_stock_when_raps_missing(mock_client, mock_stock_service):
+    """If Raps is missing for Rapsöl fallback, Ölpresse falls back to lowest-stock craftable oil."""
+    from app.config import FactoryConfig
+
+    mock_stock_service.products[4] = Product(pid=4, name="Raps", category="v", amount=100)
+    mock_stock_service.products[118] = Product(pid=118, name="Rapsöl", category="v", amount=500)
+    mock_stock_service.farm_stocks[1][4] = 100
+    mock_stock_service.farm_stocks[1][118] = 500
+
+    factory = Factory(
+        client=mock_client,
+        farm_id=2,
+        position=5,
+        building_id=13,
+        name="Ölpresse",
+        config=FactoryConfig(oilpress_fallback_pid=118),
+    )
+
+    mock_data = {
+        "datablock": [
+            1,
+            {
+                "farm": "2",
+                "position": 5,
+                "buildingid": "13",
+                "level": "1",
+                "products": {
+                    "1": [0, [[2, 1980]], [116, 35], 890, 50400, 31, 13],   # Maisöl (Stock: 200)
+                    "3": [0, [[4, 1500]], [118, 35], 1200, 64800, 33, 13],  # Rapsöl (not enough Raps!)
+                    "6": [0, [[43, 100]], [121, 35], 3400, 151200, 36, 13], # Walnussöl (Stock: 10)
+                },
+                "slots": {"1": []},
+            },
+        ]
+    }
+    pytest.importorskip("asyncio").run(factory.update(body=mock_data))
+
+    chosen = factory.select_recipe(stock_service=mock_stock_service)
+    assert chosen is not None
+    assert chosen.output_pid == 121
+    assert chosen.item_id == "6"

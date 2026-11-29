@@ -172,6 +172,7 @@ class FactoryConfig(BaseModel):
     auto_harvest: bool = True
     auto_produce: bool = True
     coin_protection: bool = True
+    oilpress_fallback_pid: int | None = 118  # Rapsöl (PID 118) als Fallback nach erfüllten Quests
 
 
 class SpicehouseSettingsConfig(BaseModel):

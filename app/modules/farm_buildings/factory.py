@@ -320,7 +320,17 @@ class Factory:
             )
             return chosen_rec
 
-        # --- Priority 2: Lowest inventory product ---
+        # --- Priority 2: Configured fallback for Ölpresse (building_id == 13, e.g. Rapsöl PID 118) ---
+        if self.building_id == 13 and self.config.oilpress_fallback_pid is not None:
+            for rec in craftable_recipes:
+                if rec.output_pid == self.config.oilpress_fallback_pid:
+                    logger.info(
+                        f"{self.name} {self.farm_id}/{self.position}: Ölpresse-Fallback gewählt: "
+                        f"'{rec.name}' (PID {rec.output_pid})."
+                    )
+                    return rec
+
+        # --- Priority 3: Lowest inventory product ---
         def get_inventory(rec: FactoryRecipe) -> int:
             if self.farm_id >= 5:
                 return stock_service.get_farm_amount(

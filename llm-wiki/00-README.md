@@ -48,6 +48,7 @@ Es dient Entwicklern und KI-Agenten als strukturierte Wissensbasis zur Dokumenta
 | **[help/28-help-main-quests.md](help/28-help-main-quests.md)** | `reference` | Offizielle Spielhilfe: Hauptquestreihen 1–6 (alle 709 Quests inkl. `PID`, Bedarf & Belohnungen). |
 | **[help/29-help-side-quests.md](help/29-help-side-quests.md)** | `reference` | Offizielle Spielhilfe: Alle 12 Neben- & Spezial-Questreihen (Forsthütte, Picknickarea, Tierarzt, Tieraufzucht, Schmetterling, Kuhrennen, Angeln, Weingut, Pfadfinder, Handwerkerdorf). |
 | **[help/30-help-presents.md](help/30-help-presents.md)** | `reference` | Offizielle Spielhilfe: Vollständiger Setzkasten-/Geschenke-Katalog inkl. `Gift-ID` und Kosten. |
+| **[31-farm-optimization-plan.md](31-farm-optimization-plan.md)** | `plan` | Farm-Setup Bewertung (Level 61, K4/K5/K6) & priorisierter Optimierungsplan zur schnellstmöglichen Quest-Erfüllung. |
 
 ---
 
