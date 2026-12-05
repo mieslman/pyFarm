@@ -295,6 +295,7 @@ class Settings(BaseSettings):
     poll_interval_seconds: int = 600  # 10 minutes loop
     anti_detection_min_delay_ms: int = 350
     anti_detection_max_delay_ms: int = 900
+    max_requests_per_cycle: int = 120  # Hard cap below Upjers' ~242 burst limit
 
     # Game Account & Automation Defaults
     account: AccountConfig = Field(default_factory=AccountConfig)

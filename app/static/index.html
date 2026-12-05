@@ -355,10 +355,10 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">Poll-Intervall (Sekunden)</label>
-            <input type="number" id="cfgPollInterval" min="30" max="3600"
+            <input type="number" id="cfgPollInterval" min="0" max="3600"
               class="w-full bg-slate-950 border border-slate-800 rounded px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
-              placeholder="300">
-            <span class="text-[10px] text-slate-500">Wartezeit zwischen zwei Bot-Zyklen.</span>
+              placeholder="600">
+            <span class="text-[10px] text-slate-500">Wartezeit zwischen zwei Bot-Zyklen (0 = Polling deaktiviert).</span>
           </div>
           <div>
             <label class="block text-xs font-medium text-slate-300 mb-1">Anti-Detection Min (ms)</label>
@@ -2218,6 +2218,10 @@
           dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
           text.textContent = 'BEREIT / SCHLÄFT';
           badge.className = 'flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30';
+        } else if (data.state === 'PAUSED') {
+          dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+          text.textContent = 'POLLING DEAKTIVIERT';
+          badge.className = 'flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700';
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-slate-400';
           text.textContent = data.state || 'IDLE';
@@ -4038,7 +4042,7 @@
       const adMin = document.getElementById('cfgAntiDetMin');
       const adMax = document.getElementById('cfgAntiDetMax');
       const payload = {};
-      if (pi && pi.value) payload.poll_interval_seconds = parseInt(pi.value, 10);
+      if (pi && pi.value !== '') payload.poll_interval_seconds = parseInt(pi.value, 10);
       if (adMin && adMin.value) payload.anti_detection_min_delay_ms = parseInt(adMin.value, 10);
       if (adMax && adMax.value) payload.anti_detection_max_delay_ms = parseInt(adMax.value, 10);
       try {

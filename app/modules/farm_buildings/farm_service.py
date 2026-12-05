@@ -4,6 +4,7 @@ from loguru import logger
 
 from app.config import FarmStrategyConfig, settings
 from app.core.client import MFFGameClient
+from app.core.exceptions import CircuitBreakerOpenError, CycleBudgetExceededError
 from app.modules.agriculture.field import Field
 from app.modules.agriculture.strategies import PlantStrategySolver
 from app.modules.agriculture.vehicle import VehicleService
@@ -405,6 +406,8 @@ class FarmService:
                 fallbacks = plant_candidates[1:] if len(plant_candidates) > 1 else []
                 await field.serve(primary, fallback_candidates=fallbacks)
                 self._record_field_schedule(field)
+            except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                raise
             except Exception as e:
                 logger.opt(exception=True).error(
                     f"FarmService: Fehler bei Feld {field.farm_id}/{field.position}: {e}"
@@ -430,6 +433,8 @@ class FarmService:
 
                 await shed.serve(stock_service)
                 self._record_shed_schedule(shed)
+            except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                raise
             except Exception as e:
                 logger.opt(exception=True).error(
                     f"FarmService: Fehler bei Stall {shed.farm_id}/{shed.position}: {e}"
@@ -439,6 +444,8 @@ class FarmService:
         for fuelstation in self.fuelstations:
             try:
                 await fuelstation.serve(stock_service)
+            except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                raise
             except Exception as e:
                 logger.opt(exception=True).error(
                     f"FarmService: Fehler bei Biosprit-Anlage {fuelstation.farm_id}/{fuelstation.position}: {e}"
@@ -452,6 +459,8 @@ class FarmService:
                     quest_status_main=quest_status_main,
                     catalog=catalog,
                 )
+            except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                raise
             except Exception as e:
                 logger.opt(exception=True).error(
                     f"FarmService: Fehler bei Sushi-Bar {sushibar.farm_id}/{sushibar.position}: {e}"
@@ -482,6 +491,8 @@ class FarmService:
                     catalog=catalog,
                 )
                 self._record_factory_schedule(factory)
+            except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                raise
             except Exception as e:
                 logger.opt(exception=True).error(
                     f"FarmService: Fehler bei Fabrik {factory.name} {factory.farm_id}/{factory.position}: {e}"
@@ -502,6 +513,8 @@ class FarmService:
                     quest_requirements=quest_requirements,
                     catalog=catalog,
                 )
+            except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                raise
             except Exception as e:
                 logger.opt(exception=True).error(
                     f"FarmService: Fehler bei Gewürzhaus {spicehouse.farm_id}/{spicehouse.position}: {e}"
@@ -558,6 +571,8 @@ class FarmService:
                     quest_priority_order=quest_priority_order,
                     sushibar_service=self.sushibars[0] if self.sushibars else None,
                 )
+            except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                raise
             except Exception as e:
                 logger.opt(exception=True).error(f"FarmService: Fehler bei Fahrzeuglogistik: {e}")
 

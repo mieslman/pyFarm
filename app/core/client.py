@@ -14,6 +14,7 @@ from app.core.circuit_breaker import CircuitBreaker, circuit_breaker
 from app.core.exceptions import (
     AuthenticationError,
     CaptchaRequiredError,
+    CycleBudgetExceededError,
     MFFException,
     NetworkTimeoutError,
     SessionExpiredError,
@@ -45,6 +46,7 @@ class MFFGameClient:
         max_jitter_ms: int = 900,
         circuit_breaker_instance: CircuitBreaker | None = None,
         farms_cache_ttl: float = DEFAULT_FARMS_CACHE_TTL,
+        max_requests: int | None = None,
     ):
         self.server = server
         self.username = username
@@ -53,6 +55,8 @@ class MFFGameClient:
         self.max_jitter_ms = max_jitter_ms
         self.circuit_breaker = circuit_breaker_instance or circuit_breaker
         self.farms_cache_ttl = farms_cache_ttl
+        self.max_requests = max_requests
+        self.api_call_count: int = 0
         self.rid: str | None = None
         self._client: httpx.AsyncClient | None = None
         self._farms_cache: dict[str, Any] | None = None
@@ -85,6 +89,11 @@ class MFFGameClient:
                 timeout=httpx.Timeout(30.0, connect=10.0),
             )
         return self._client
+
+    @property
+    def is_budget_exceeded(self) -> bool:
+        """Return True when the per-cycle API request budget has been reached."""
+        return self.max_requests is not None and self.api_call_count >= self.max_requests
 
     @property
     def client(self) -> httpx.AsyncClient:
@@ -140,7 +149,10 @@ class MFFGameClient:
                         f"Captcha-Sicherheitsabfrage erforderlich: {err_msg}"
                     )
                 if "support" in str(err_msg).lower() or "gesperrt" in str(err_msg).lower():
-                    self.circuit_breaker.trip(f"Upjers Login verweigert: {err_msg}")
+                    self.circuit_breaker.trip(
+                        f"Upjers Login verweigert: {err_msg}",
+                        cooldown_override_s=3600.0,
+                    )
                 raise AuthenticationError(f"Login verweigert: {err_msg}")
 
             if len(token_data) < 2 or not token_data[0]:
@@ -208,6 +220,11 @@ class MFFGameClient:
     ) -> dict[str, Any]:
         """Internal worker executing the request, catching session expiration and retrying."""
         self.circuit_breaker.check_state()
+        if self.is_budget_exceeded:
+            raise CycleBudgetExceededError(
+                f"Zyklus-Request-Budget erreicht ({self.api_call_count}/{self.max_requests} API-Calls)."
+            )
+        self.api_call_count += 1
         # Anti-detection jitter
         jitter_s = random.uniform(self.min_jitter_ms / 1000.0, self.max_jitter_ms / 1000.0)
         await asyncio.sleep(jitter_s)
@@ -290,7 +307,10 @@ class MFFGameClient:
             raise UpstreamAPIError(f"Upstream Fehler von {endpoint}.php: {data}")
 
         if isinstance(data, dict) and "melde dich bitte beim support" in str(data).lower():
-            self.circuit_breaker.trip(f"Upjers Sperre auf {endpoint}.php erkannt")
+            self.circuit_breaker.trip(
+                f"Upjers Sperre auf {endpoint}.php erkannt",
+                cooldown_override_s=3600.0,
+            )
             raise UpstreamAPIError(f"Upjers Sperre auf {endpoint}.php erkannt: {data}")
 
         self.circuit_breaker.record_success()

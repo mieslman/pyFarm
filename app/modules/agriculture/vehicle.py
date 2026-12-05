@@ -340,6 +340,7 @@ class Vehicle:
                 # Only travel empty if outer farm has quest goods ready to collect in efficient batches:
                 # Full capacity load if demand > capacity, or complete remaining deficit (Restmenge)
                 farm_category = settings.agriculture.get_farm_category(self.target_farm_id)
+                is_farm_10 = self.target_farm_id == 10 or self.route_config.only_milled_surplus
                 if quest_requirements:
                     total_outer_quest_surplus = 0
                     has_restmenge_ready = False

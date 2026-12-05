@@ -7,6 +7,7 @@ from loguru import logger
 
 from app.config import settings
 from app.core.client import MFFGameClient
+from app.core.exceptions import CircuitBreakerOpenError, CycleBudgetExceededError
 from app.modules.crafting_village.models import (
     CraftingVillageSnapshot,
     CraftingVillageSummary,
@@ -734,6 +735,8 @@ class CraftingVillageService:
                 f"CraftingVillageService: Abbau in Slot {slot} ({material.upper()}) erfolgreich gestartet!"
             )
             return True
+        except (CircuitBreakerOpenError, CycleBudgetExceededError):
+            raise
         except Exception as e:
             logger.error(
                 f"CraftingVillageService: Fehler beim Starten des Abbaus in Slot {slot}: {e}"
@@ -1281,7 +1284,9 @@ class CraftingVillageService:
         # 4. Neuen Abbau starten (unterstützt mehrere Positionen pro Mine und mehrere Arbeiter)
         if settings.crafting_village.auto_mine:
             pref = settings.crafting_village.preferred_material
-            while True:
+            attempted_assignments: set[tuple[int, int, str]] = set()
+            max_mine_starts = max(len(mine.workers), 1) * 2
+            for _ in range(max_mine_starts):
                 idle_workers = [
                     w
                     for w in mine.workers.values()
@@ -1363,6 +1368,16 @@ class CraftingVillageService:
                         "CraftingVillage: Nicht genügend verfügbare Werkzeuge für Abbau (mindestens 2 benötigt)."
                     )
                     break
+
+                assignment_key = (assigned_slot, assigned_pos, str(worker.id))
+                if assignment_key in attempted_assignments:
+                    logger.warning(
+                        f"CraftingVillage: Abbau-Start in Slot {assigned_slot} Pos {assigned_pos} "
+                        f"mit Arbeiter ID {worker.id} wurde in diesem Zyklus bereits versucht, "
+                        "Zustand hat sich aber nicht aktualisiert – breche Schleife ab."
+                    )
+                    break
+                attempted_assignments.add(assignment_key)
 
                 tool_ids = [t.id for t in tools]
                 success = await self.start_mining(

@@ -8,7 +8,7 @@ from loguru import logger
 from app.config import settings
 from app.core.circuit_breaker import circuit_breaker
 from app.core.client import MFFGameClient
-from app.core.exceptions import CircuitBreakerOpenError
+from app.core.exceptions import CircuitBreakerOpenError, CycleBudgetExceededError
 from app.modules.crafting_village import CraftingVillageService
 from app.modules.events import EventManager
 from app.modules.farm_buildings.farm_service import FarmService
@@ -130,6 +130,9 @@ class WorkerScheduler:
                 server=account.server,
                 username=account.username,
                 password=account.password,
+                min_jitter_ms=settings.anti_detection_min_delay_ms,
+                max_jitter_ms=settings.anti_detection_max_delay_ms,
+                max_requests=settings.max_requests_per_cycle,
             )
 
             results: dict[str, Any] = {}
@@ -168,6 +171,8 @@ class WorkerScheduler:
                             logger.info(
                                 f"WorkerScheduler: Quest-Bedarfe für Ackerbau: {quest_requirements}"
                             )
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler bei Quest-Prüfung: {e}")
 
@@ -211,6 +216,8 @@ class WorkerScheduler:
                                 logger.info(
                                     f"WorkerScheduler: Aktive Seasonpass-Pflanzenaufgabe erkannt: PID {seasonpass_crop_pid}"
                                 )
+                        except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                            raise
                         except Exception as e:
                             logger.debug(
                                 f"WorkerScheduler: Konnte Seasonpass-Bedarf nicht vorab ermitteln: {e}"
@@ -247,6 +254,8 @@ class WorkerScheduler:
                         await forestry_service.serve()
                         self.last_forestry_service = forestry_service
                         results["forestry"] = True
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler in Forstwirtschaft: {e}")
 
@@ -260,6 +269,8 @@ class WorkerScheduler:
                         results["helpers"] = helpers_res
                         if helpers_res.get("farm_dog"):
                             self.production_schedule.clear()
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler bei täglichen Helfern: {e}")
 
@@ -277,6 +288,8 @@ class WorkerScheduler:
                         results["formula_dealer"] = fd_res
                         if fd_res.get("powerups_activated"):
                             self.production_schedule.clear()
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler beim FormulaDealer: {e}")
 
@@ -291,6 +304,8 @@ class WorkerScheduler:
                         fm_res = await fm_service.run_cycle()
                         self.last_farmersmarket_service = fm_service
                         results["farmersmarket"] = fm_res
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler im Bauernmarkt: {e}")
 
@@ -305,6 +320,8 @@ class WorkerScheduler:
                         fw_res = await fw_service.run_cycle()
                         self.last_foodworld_service = fw_service
                         results["foodworld"] = fw_res
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler in Foodworld: {e}")
 
@@ -335,6 +352,8 @@ class WorkerScheduler:
                         )
                         self.last_seasonpass_service = sp_service
                         results["seasonpass"] = sp_res
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler beim Seasonpass: {e}")
 
@@ -347,6 +366,8 @@ class WorkerScheduler:
                         ev_res = await event_manager.serve()
                         self.last_event_manager = event_manager
                         results["events"] = ev_res
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler bei Saisonevents: {e}")
 
@@ -359,6 +380,8 @@ class WorkerScheduler:
                         ih_res = await ih_service.serve(stock_service=stock_service)
                         self.last_insecthotel_service = ih_service
                         results["insecthotel"] = ih_res
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler beim Insektenhotel: {e}")
 
@@ -371,6 +394,8 @@ class WorkerScheduler:
                         stall_res = await stall_service.serve(stock_service=stock_service)
                         self.last_stall_service = stall_service
                         results["stall"] = stall_res
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler beim Obststand: {e}")
 
@@ -383,6 +408,8 @@ class WorkerScheduler:
                         cv_res = await cv_service.serve(stock_service=stock_service)
                         self.last_crafting_village_service = cv_service
                         results["crafting_village"] = cv_res
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler beim Handwerkerdorf: {e}")
 
@@ -394,14 +421,24 @@ class WorkerScheduler:
                         trade_service = TradeService(client, stock_service)
                         trade_res = await trade_service.serve()
                         results["trade"] = trade_res
+                    except (CircuitBreakerOpenError, CycleBudgetExceededError):
+                        raise
                     except Exception as e:
                         logger.warning(f"WorkerScheduler: Fehler beim Handel: {e}")
 
+                results["api_calls"] = client.api_call_count
                 self.last_cycle_results = results
                 logger.info(
-                    "========== WorkerScheduler: Zyklus erfolgreich abgeschlossen =========="
+                    f"========== WorkerScheduler: Zyklus erfolgreich abgeschlossen ({client.api_call_count} API-Calls) =========="
                 )
 
+            except CycleBudgetExceededError as e:
+                logger.info(
+                    f"WorkerScheduler: {e} Beende Zyklus sauber – verbleibende Module folgen im nächsten Zyklus."
+                )
+                results["budget_reached"] = True
+                results["api_calls"] = client.api_call_count
+                self.last_cycle_results = results
             except CircuitBreakerOpenError as e:
                 logger.error(
                     f"WorkerScheduler: Zyklus wegen Circuit-Breaker Not-Aus sofort abgebrochen: {e}"
@@ -421,36 +458,84 @@ class WorkerScheduler:
                 except Exception as e:
                     logger.debug(f"WorkerScheduler: Logout-Hinweis: {e}")
 
-                self.current_state = "SLEEPING" if self.is_running else "IDLE"
+                if not self.is_running:
+                    self.current_state = "IDLE"
+                elif settings.poll_interval_seconds <= 0:
+                    self.current_state = "PAUSED"
+                else:
+                    self.current_state = "SLEEPING"
                 await self.broadcast_status()
 
             return results
 
     async def start(self):
-        """Start the recurring scheduler loop."""
+        """Start the recurring scheduler loop.
+
+        When ``settings.poll_interval_seconds <= 0``, automatic polling is disabled:
+        neither the startup cycle nor recurring cycles are executed until a positive
+        interval is configured again.
+        """
         self.is_running = True
         logger.info("WorkerScheduler: Hintergrund-Dienst gestartet.")
 
-        # Immediate initial cycle on startup
-        try:
-            await self.run_cycle()
-        except Exception as e:
-            logger.error(f"WorkerScheduler: Fehler im Initial-Zyklus: {e}")
+        # Immediate initial cycle on startup (only if polling is enabled)
+        if settings.poll_interval_seconds > 0:
+            try:
+                await self.run_cycle()
+            except Exception as e:
+                logger.error(f"WorkerScheduler: Fehler im Initial-Zyklus: {e}")
+        else:
+            self.current_state = "PAUSED"
+            self.next_run_time = None
+            await self.broadcast_status()
+            logger.info(
+                "WorkerScheduler: Polling deaktiviert (poll_interval_seconds=0). "
+                "Kein automatischer Zyklus."
+            )
 
         while self.is_running:
             interval = settings.poll_interval_seconds
+            if interval <= 0:
+                if self.current_state != "PAUSED":
+                    logger.info(
+                        "WorkerScheduler: Polling deaktiviert (poll_interval_seconds=0). "
+                        "Warte auf Reaktivierung..."
+                    )
+                self.current_state = "PAUSED"
+                self.next_run_time = None
+                await self.broadcast_status()
+
+                tick = 0
+                while self.is_running and settings.poll_interval_seconds <= 0:
+                    if tick % 2 == 0:
+                        await self.broadcast_status()
+                    tick += 1
+                    await asyncio.sleep(1)
+                if not self.is_running:
+                    break
+                logger.info(
+                    f"WorkerScheduler: Polling reaktiviert "
+                    f"(poll_interval_seconds={settings.poll_interval_seconds}s)."
+                )
+                continue
+
             # Add anti-detection jitter (+/- 5%)
             jitter = random.uniform(-0.05, 0.05) * interval
             sleep_duration = max(60, int(interval + jitter))
 
+            self.current_state = "SLEEPING"
             self.next_run_time = datetime.now(UTC).timestamp() + sleep_duration
             logger.info(
                 f"WorkerScheduler: Nächster Zyklus in {sleep_duration} Sekunden (~{sleep_duration // 60} Min)..."
             )
 
-            # Sleep in 1s slices to react immediately to stop() signals
+            # Sleep in 1s slices to react immediately to stop() or poll_interval_seconds=0
+            paused_during_sleep = False
             for sec_idx in range(sleep_duration):
                 if not self.is_running:
+                    break
+                if settings.poll_interval_seconds <= 0:
+                    paused_during_sleep = True
                     break
                 if sec_idx % 2 == 0:
                     await self.broadcast_status()
@@ -458,6 +543,8 @@ class WorkerScheduler:
 
             if not self.is_running:
                 break
+            if paused_during_sleep or settings.poll_interval_seconds <= 0:
+                continue
 
             try:
                 await self.run_cycle()
@@ -465,6 +552,7 @@ class WorkerScheduler:
                 logger.error(f"WorkerScheduler: Unerwarteter Fehler in der Schleife: {e}")
 
         self.current_state = "IDLE"
+        self.next_run_time = None
         await self.broadcast_status()
         logger.info("WorkerScheduler: Hintergrund-Dienst beendet.")
 

@@ -35,3 +35,7 @@ class InsufficientStockError(MFFException):
 
 class CircuitBreakerOpenError(MFFException):
     """Raised when circuit breaker is active and prevents upstream requests."""
+
+
+class CycleBudgetExceededError(MFFException):
+    """Raised when per-cycle upstream API request budget is exhausted to prevent rate-limiting."""

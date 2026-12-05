@@ -6,7 +6,12 @@ import respx
 
 from app.core.circuit_breaker import CircuitBreaker, circuit_breaker
 from app.core.client import MFFGameClient
-from app.core.exceptions import CircuitBreakerOpenError, UpstreamAPIError
+from app.core.exceptions import (
+    AuthenticationError,
+    CircuitBreakerOpenError,
+    CycleBudgetExceededError,
+    UpstreamAPIError,
+)
 from app.worker.scheduler import worker_scheduler
 
 
@@ -106,3 +111,75 @@ async def test_scheduler_skips_cycle_when_circuit_open():
         circuit_breaker.reset()
         worker_scheduler.current_state = "IDLE"
         worker_scheduler.last_error = None
+
+
+@pytest.mark.asyncio
+async def test_circuit_breaker_exponential_backoff_and_login_denied(fast_client: MFFGameClient):
+    """Test that repeated trips apply exponential backoff and support-lockout uses >= 1h cooldown."""
+    cb = CircuitBreaker(recovery_timeout_s=900.0, max_backoff_s=21600.0)
+    fast_client.circuit_breaker = cb
+
+    # First login denial with 'Support' message -> 3600s cooldown
+    with respx.mock:
+        respx.post(url__startswith="https://www.myfreefarm.de/ajax/createtoken2.php").mock(
+            return_value=httpx.Response(
+                200,
+                json=[
+                    0,
+                    '<br><a href="https://support.upjers.com/index.php?lang=de">Melde dich bitte beim Support.</a>',
+                ],
+            )
+        )
+        with pytest.raises(AuthenticationError):
+            await fast_client.login("user", "pass")
+
+    assert cb.state == "OPEN"
+    assert cb.consecutive_trips == 1
+    assert cb.current_cooldown_s == 3600.0
+
+    # Second consecutive trip doubles to 7200s
+    cb.trip("Upjers Login verweigert", cooldown_override_s=3600.0)
+    assert cb.consecutive_trips == 2
+    assert cb.current_cooldown_s == 7200.0
+
+    # Third consecutive trip doubles to 14400s
+    cb.trip("Upjers Login verweigert", cooldown_override_s=3600.0)
+    assert cb.consecutive_trips == 3
+    assert cb.current_cooldown_s == 14400.0
+
+    # Fourth consecutive trip caps at 21600s (6h)
+    cb.trip("Upjers Login verweigert", cooldown_override_s=3600.0)
+    assert cb.consecutive_trips == 4
+    assert cb.current_cooldown_s == 21600.0
+
+    # Reset restores base cooldown
+    cb.reset()
+    assert cb.consecutive_trips == 0
+    assert cb.current_cooldown_s == 900.0
+
+
+@pytest.mark.asyncio
+async def test_client_per_cycle_request_budget(fast_client: MFFGameClient):
+    """Test that MFFGameClient enforces max_requests and raises CycleBudgetExceededError before HTTP."""
+    cb = CircuitBreaker()
+    fast_client.circuit_breaker = cb
+    fast_client.max_requests = 3
+    fast_client.rid = "test_rid"
+
+    with respx.mock:
+        mock_route = respx.get(url__startswith="https://s1.myfreefarm.de/ajax/farm.php").mock(
+            return_value=httpx.Response(200, json={"datablock": [1]})
+        )
+
+        for _ in range(3):
+            await fast_client.api_call("farm", {"mode": "test"})
+
+        assert fast_client.api_call_count == 3
+        assert fast_client.is_budget_exceeded is True
+        assert mock_route.call_count == 3
+
+        with pytest.raises(CycleBudgetExceededError):
+            await fast_client.api_call("farm", {"mode": "test"})
+
+        # Must NOT have sent a 4th HTTP request
+        assert mock_route.call_count == 3

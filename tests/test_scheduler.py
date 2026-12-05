@@ -45,3 +45,29 @@ async def test_bot_api_endpoints():
         res_trigger = await ac.post("/api/v1/bot/trigger", headers=headers)
         assert res_trigger.status_code == 200
         assert res_trigger.json()["status"] in ("started", "skipped")
+
+
+@pytest.mark.asyncio
+async def test_scheduler_disables_polling_when_interval_zero(monkeypatch):
+    """When poll_interval_seconds == 0, WorkerScheduler must not run startup or recurring cycles."""
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr("app.worker.scheduler.settings.poll_interval_seconds", 0)
+    scheduler = WorkerScheduler()
+    run_cycle_mock = AsyncMock(return_value={"status": "ok"})
+    monkeypatch.setattr(scheduler, "run_cycle", run_cycle_mock)
+
+    task = asyncio.create_task(scheduler.start())
+    await asyncio.sleep(0.15)
+
+    assert scheduler.current_state == "PAUSED"
+    assert scheduler.next_run_time is None
+    assert run_cycle_mock.call_count == 0
+
+    scheduler.stop()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    assert run_cycle_mock.call_count == 0
