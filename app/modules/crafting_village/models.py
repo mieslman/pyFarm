@@ -233,6 +233,11 @@ class StonemasonCustomer(BaseModel):
         return not self.is_assigned
 
     @property
+    def is_ready_to_assign(self) -> bool:
+        """Customer is waiting in queue and arrival cooldown has elapsed (remain <= 0)."""
+        return self.is_waiting and self.remain <= 0
+
+    @property
     def tiles(self) -> dict[str, Any]:
         """Return dictionary mapping of tiles in the grid."""
         if isinstance(self.grid, dict):

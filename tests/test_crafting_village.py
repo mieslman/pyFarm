@@ -1776,3 +1776,78 @@ async def test_stonemason_points_priority_ranks_by_pebbles_per_hour(
     assert res["status"] == "ok"
     assert res["assigned"] == 1
     assert assigned_cid == "501"
+
+
+@pytest.mark.asyncio
+async def test_stonemason_skips_customer_in_arrival_cooldown(
+    dummy_client: MFFGameClient, monkeypatch: pytest.MonkeyPatch
+):
+    """Verify serve_stonemason skips waiting customers whose arrival cooldown (remain > 0) is active."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings.crafting_village, "auto_stonemason", True)
+    monkeypatch.setattr(settings.crafting_village, "stonemason_reward_priority", "stonemason_points")
+
+    pid2 = StonemasonProductConfig(
+        id="2",
+        name="Granitziegel",
+        material={"granite": 5},
+        x=5,
+        y=5,
+        allowed=[1, 2, 6, 20, 21, 24, 25],
+        reward={"money": 2778, "points": 794, "stonemason_points": 25},
+    )
+    pid3 = StonemasonProductConfig(
+        id="3",
+        name="Ziegelmauerstein",
+        material={"sandstone": 10},
+        x=6,
+        y=6,
+        allowed=[1, 2, 3, 6, 7, 8, 24, 29, 30, 31, 34, 35, 36],
+        reward={"money": 3174, "points": 3968, "stonemason_points": 50},
+    )
+
+    cust_ready = StonemasonCustomer(
+        id="17418", name="CharlieReady", pid="2", slot="0", remain=-15807
+    )
+    cust_cooldown = StonemasonCustomer(
+        id="17497", name="CharlieCooldown", pid="3", slot="0", remain=596
+    )
+
+    assert cust_ready.is_waiting is True
+    assert cust_ready.is_ready_to_assign is True
+    assert cust_cooldown.is_waiting is True
+    assert cust_cooldown.is_ready_to_assign is False
+
+    service = CraftingVillageService(client=dummy_client)
+    service.snapshot = CraftingVillageSnapshot(
+        mine=MineSnapshot(level=2, stock={"sandstone": 100, "granite": 100}),
+        stonemason=StonemasonSnapshot(
+            level=5,
+            tools={"1": 5, "2": 5, "3": 5, "4": 5},
+            slots_config={"1": StonemasonSlotConfig(level=1)},
+            tools_config=_default_stonemason_tools_config(),
+            products_config={"2": pid2, "3": pid3},
+            customers={"17418": cust_ready, "17497": cust_cooldown},
+        ),
+    )
+
+    assigned_cid = None
+
+    async def mock_api_call(action: str, params: dict[str, Any]):
+        nonlocal assigned_cid
+        if params.get("mode") == "stonemason_set_slot":
+            assigned_cid = params.get("customerid")
+            cust_ready.slot = "1"
+            cust_ready.grid = {}
+            return {"status": "ok", "datablock": 1, "updateblock": {}}
+        if params.get("mode") == "stonemason_click_tile":
+            return {"status": "ok", "datablock": 1, "updateblock": {}}
+        return {"status": "ok"}
+
+    dummy_client.api_call = AsyncMock(side_effect=mock_api_call)
+
+    res = await service.serve_stonemason()
+    assert res["status"] == "ok"
+    assert res["assigned"] == 1
+    assert assigned_cid == "17418"

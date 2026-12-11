@@ -1148,7 +1148,7 @@ class CraftingVillageService:
             if slot_id in occupied_slots:
                 continue
 
-            waiting_customers = [c for c in sm.customers.values() if c.is_waiting]
+            waiting_customers = [c for c in sm.customers.values() if c.is_ready_to_assign]
             if not waiting_customers:
                 break
 
