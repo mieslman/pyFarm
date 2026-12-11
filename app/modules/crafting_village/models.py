@@ -264,15 +264,26 @@ class StonemasonCustomer(BaseModel):
         }
 
     def get_reward_score(
-        self, product: StonemasonProductConfig | None, priority: str = "overall"
+        self,
+        product: StonemasonProductConfig | None,
+        priority: str = "overall",
+        duration_seconds: int | None = None,
     ) -> float:
-        """Calculate a scalar score representing the value of the customer's reward."""
+        """Calculate a scalar score representing the value of the customer's reward.
+
+        When priority == "stonemason_points" and duration_seconds > 0 is provided,
+        ranks by stonemason_points (Kieselsteine) per carving hour so leveling speed
+        is maximized across products of different sizes.
+        """
         rew = self.calculate_rewards(product)
         m = rew["money"]
         p = rew["points"]
         sm = rew["stonemason_points"]
 
         if priority == "stonemason_points":
+            if duration_seconds and duration_seconds > 0:
+                sm_per_hour = sm / (duration_seconds / 3600.0)
+                return sm_per_hour * 1000.0 + sm * 0.01 + m * 0.001 + p * 0.0001
             return sm * 1000.0 + m * 0.1 + p * 0.01
         elif priority == "money":
             return m + sm * 10.0 + p * 0.01
@@ -412,6 +423,36 @@ class StonemasonSnapshot(BaseModel):
 
         _, best_anchor, best_tool_id, best_cov = min(candidates, key=lambda item: item[0])
         return best_anchor, best_tool_id, best_cov
+
+    def estimate_product_duration_seconds(
+        self,
+        product: StonemasonProductConfig,
+        *,
+        coin_protection: bool = True,
+    ) -> int:
+        """Estimate total carving duration in seconds using optimal eligible chisels."""
+        remaining = set(product.allowed)
+        if not remaining:
+            return 0
+
+        total_seconds = 0
+        while remaining:
+            move = self.select_best_chisel_move(
+                product,
+                remaining,
+                coin_protection=coin_protection,
+                owned_only=False,
+            )
+            if not move:
+                # Fallback when tools_config is unavailable: assume 1x1 Meißel (1800s/tile)
+                total_seconds += len(remaining) * 1800
+                break
+            _, tool_id, covered = move
+            tcfg = self.tools_config.get(str(tool_id))
+            total_seconds += tcfg.duration if tcfg else 1800
+            remaining.difference_update(covered)
+
+        return total_seconds
 
 
 class CraftingVillageSnapshot(BaseModel):

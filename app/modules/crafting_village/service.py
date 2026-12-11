@@ -1152,10 +1152,12 @@ class CraftingVillageService:
             if not waiting_customers:
                 break
 
-            eligible_customers: list[tuple[StonemasonCustomer, StonemasonProductConfig, float]] = []
+            eligible_customers: list[tuple[StonemasonCustomer, StonemasonProductConfig, float, int]] = []
             stock_sandstone = mine.stock.get("sandstone", 0) if mine else 0
             stock_granite = mine.stock.get("granite", 0) if mine else 0
             reward_prio = getattr(settings.crafting_village, "stonemason_reward_priority", "overall")
+            coin_prot = settings.crafting_village.coin_protection
+            duration_cache: dict[str, int] = {}
 
             for wc in waiting_customers:
                 pcfg = sm.products_config.get(wc.pid)
@@ -1165,8 +1167,15 @@ class CraftingVillageService:
                 req_granite = pcfg.material.get("granite", 0)
 
                 if stock_sandstone >= req_sandstone and stock_granite >= req_granite:
-                    score = wc.get_reward_score(pcfg, priority=reward_prio)
-                    eligible_customers.append((wc, pcfg, score))
+                    if wc.pid not in duration_cache:
+                        duration_cache[wc.pid] = sm.estimate_product_duration_seconds(
+                            pcfg, coin_protection=coin_prot
+                        )
+                    est_dur = duration_cache[wc.pid]
+                    score = wc.get_reward_score(
+                        pcfg, priority=reward_prio, duration_seconds=est_dur
+                    )
+                    eligible_customers.append((wc, pcfg, score, est_dur))
 
             if not eligible_customers:
                 logger.debug(
@@ -1176,13 +1185,18 @@ class CraftingVillageService:
 
             # Wähle den Kunden mit der besten Belohnung (höchster Score)
             eligible_customers.sort(key=lambda x: x[2], reverse=True)
-            best_customer, best_pcfg, best_score = eligible_customers[0]
+            best_customer, best_pcfg, best_score, best_dur = eligible_customers[0]
             rewards = best_customer.calculate_rewards(best_pcfg)
+            sm_per_h = (
+                rewards["stonemason_points"] / (best_dur / 3600.0) if best_dur > 0 else 0.0
+            )
 
             logger.info(
                 f"CraftingVillage (Steinmetz): Bester Kunde für Slot {slot_id} ist '{best_customer.name}' "
-                f"(ID: {best_customer.id}, Produkt: '{best_pcfg.name}', "
-                f"Belohnung: {rewards['money']:.0f} kT, {rewards['points']:.0f} Farm-Pkt, {rewards['stonemason_points']:.1f} Steinmetz-Pkt, Score: {best_score:.1f})."
+                f"(ID: {best_customer.id}, Produkt: '{best_pcfg.name}', Priorität: {reward_prio}, "
+                f"Belohnung: {rewards['money']:.0f} kT, {rewards['points']:.0f} Farm-Pkt, "
+                f"{rewards['stonemason_points']:.1f} Kieselsteine [{sm_per_h:.1f}/h, ~{best_dur / 3600.0:.2f}h], "
+                f"Score: {best_score:.1f})."
             )
 
             ok = await self.assign_customer_to_slot(

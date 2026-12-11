@@ -1681,3 +1681,98 @@ async def test_serve_starts_two_workers_in_same_mine(
     assert [s["slot"] for s in started_setups] == [2, 2]
     assert [s["position"] for s in started_setups] == [1, 2]
     assert [s["name"] for s in started_setups] == ["granite", "granite"]
+
+
+@pytest.mark.asyncio
+async def test_stonemason_points_priority_ranks_by_pebbles_per_hour(
+    dummy_client: MFFGameClient, monkeypatch: pytest.MonkeyPatch
+):
+    """Verify stonemason_points priority ranks customers by Kieselsteine/hour using optimal chisel duration."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings.crafting_village, "auto_stonemason", True)
+    monkeypatch.setattr(settings.crafting_village, "stonemason_reward_priority", "stonemason_points")
+    monkeypatch.setattr(settings.crafting_village, "coin_protection", True)
+
+    # PID 1: 10 Kieselsteine in 3600s (1.0h) -> 10.0 Kiesel/h (with 1.1x -> 11.0/h)
+    pid1 = StonemasonProductConfig(
+        id="1",
+        name="Sandstein-Ziegel",
+        material={"sandstone": 3},
+        x=4,
+        y=4,
+        allowed=[1, 16],
+        reward={"money": 714, "points": 833, "stonemason_points": 10},
+    )
+    # PID 2: 25 Kieselsteine in 10800s (3.0h) -> 8.33 Kiesel/h (higher absolute, lower per hour!)
+    pid2 = StonemasonProductConfig(
+        id="2",
+        name="Granitziegel",
+        material={"granite": 5},
+        x=5,
+        y=5,
+        allowed=[1, 2, 6, 20, 21, 24, 25],
+        reward={"money": 2778, "points": 794, "stonemason_points": 25},
+    )
+
+    cust_fast = StonemasonCustomer(
+        id="501",
+        name="FastPebbles",
+        pid="1",
+        slot="0",
+        reward_multi={"money": 1.0, "points": 1.0, "stonemason_points": 1.1},
+    )
+    cust_slow = StonemasonCustomer(
+        id="502",
+        name="SlowPebbles",
+        pid="2",
+        slot="0",
+        reward_multi={"money": 1.2, "points": 1.0, "stonemason_points": 1.0},
+    )
+
+    sm = StonemasonSnapshot(
+        level=2,
+        tools={"1": 5, "2": 5, "3": 5, "4": 5},
+        slots_config={"1": StonemasonSlotConfig(level=1)},
+        tools_config=_default_stonemason_tools_config(),
+        products_config={"1": pid1, "2": pid2},
+        customers={"501": cust_fast, "502": cust_slow},
+    )
+
+    # Check duration estimates
+    assert sm.estimate_product_duration_seconds(pid1) == 3600
+    assert sm.estimate_product_duration_seconds(pid2) == 10800
+
+    # With duration_seconds, FastPebbles (11/h) beats SlowPebbles (8.33/h)
+    assert cust_fast.get_reward_score(
+        pid1, priority="stonemason_points", duration_seconds=3600
+    ) > cust_slow.get_reward_score(
+        pid2, priority="stonemason_points", duration_seconds=10800
+    )
+
+    service = CraftingVillageService(client=dummy_client)
+    service.snapshot = CraftingVillageSnapshot(
+        mine=MineSnapshot(level=2, stock={"sandstone": 100, "granite": 100}),
+        stonemason=sm,
+    )
+
+    assigned_cid = None
+
+    async def mock_api_call(action: str, params: dict[str, Any]):
+        nonlocal assigned_cid
+        mode = params.get("mode")
+        if mode == "stonemason_set_slot":
+            assigned_cid = params.get("customerid")
+            cust_fast.slot = "1"
+            cust_fast.grid = {}
+            return {"status": "ok", "datablock": 1, "updateblock": {}}
+        if mode == "stonemason_click_tile":
+            return {"status": "ok", "datablock": 1, "updateblock": {}}
+        return {"status": "ok"}
+
+    dummy_client.api_call = AsyncMock(side_effect=mock_api_call)
+
+    res = await service.serve_stonemason()
+    assert res["status"] == "ok"
+    assert res["assigned"] == 1
+    assert assigned_cid == "501"

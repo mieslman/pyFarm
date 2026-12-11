@@ -167,7 +167,7 @@ Alle Aufrufe erfolgen an das zentrale Skript `ajax/farm.php`:
    - **Meißel-Nachkauf & Bestands-Fallback (`_ensure_stonemason_tool`):** Ist der optimale kT-Meißel nicht im Inventar und `auto_buy_stonemason_tools` aktiv, wird bevorzugt das günstigste Großpaket (z. B. 10er-Paket für 500/1000/1500 kT) bzw. bei knapperem Budget ein kleineres kT-Paket nachgekauft. Schlägt der Nachkauf fehl oder ist deaktiviert, weicht die Automation automatisch auf die beste gültige Platzierung mit vorhandenen Inventar-Meißeln aus (`owned_only=True`).
    - **Kunden-Zuweisung (Beste Belohnung):** Freie, freigeschaltete Werkbänke werden mit wartenden Kunden belegt, sofern ausreichend Rohmaterial im Dorflager vorhanden ist. Das System berechnet die effektive Belohnung jedes Kunden (`calculate_rewards`: Spielgeld kT, Farm-Punkte und Steinmetz-Punkte inklusive Multiplikatoren) und bewertet sie anhand des gewählten Fokus (`stonemason_reward_priority`):
      - `overall` (Standard / Beste Gesamtbelohnung): Gewichteter Gesamtscore (`sm_points * 100 + money + points * 0.1`).
-     - `stonemason_points`: Priorisiert maximalen Steinmetz-Punktegewinn für schnellen Werkstatt-Levelaufstieg.
+     - `stonemason_points`: Priorisiert maximale **Kieselsteine pro optimaler Bearbeitungsstunde** (`estimate_product_duration_seconds` auf Basis der kT-Meißel-Planung) für schnellstmöglichen Werkstatt-Levelaufstieg.
      - `money`: Priorisiert maximalen kT-Ertrag.
      - `points`: Priorisiert maximale Farm-Erfahrungspunkte.
 
